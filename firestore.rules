@@ -1,0 +1,57 @@
+rules_version = '2';
+// Règles de sécurité Firestore pour Momaride.
+// À publier dans la console Firebase : Firestore Database > Règles.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isDriverOf(rideId) {
+      return get(/databases/$(database)/documents/rides/$(rideId)).data.driver == request.auth.uid;
+    }
+    function hasBooked(rideId) {
+      return exists(/databases/$(database)/documents/bookings/$(rideId + '_' + request.auth.uid));
+    }
+
+    // Profils : chacun lit les prénoms, mais ne modifie que le sien.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /rides/{rideId} {
+      allow read: if signedIn();
+      // Le conducteur publie en son propre nom, avec toutes les places libres.
+      allow create: if signedIn()
+        && request.resource.data.driver == request.auth.uid
+        && request.resource.data.seats >= 1 && request.resource.data.seats <= 4
+        && request.resource.data.seatsLeft == request.resource.data.seats;
+      allow delete: if signedIn() && resource.data.driver == request.auth.uid;
+      // Le conducteur modifie son trajet ; un passager ne peut changer que le nombre
+      // de places libres, d'une seule place à la fois (réservation ou annulation).
+      allow update: if signedIn() && (
+        (resource.data.driver == request.auth.uid && request.resource.data.driver == resource.data.driver)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatsLeft'])
+            && request.resource.data.seatsLeft >= 0
+            && request.resource.data.seatsLeft <= resource.data.seats
+            && math.abs(request.resource.data.seatsLeft - resource.data.seatsLeft) == 1)
+      );
+
+      // Messages : seuls le conducteur et les passagers du trajet les lisent et en écrivent.
+      match /messages/{msgId} {
+        allow read: if signedIn() && (isDriverOf(rideId) || hasBooked(rideId));
+        allow create: if signedIn() && (isDriverOf(rideId) || hasBooked(rideId))
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 500;
+      }
+    }
+
+    // Réservations : identifiant = <trajet>_<passager>, une seule par personne et par trajet.
+    match /bookings/{bookingId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.rider == request.auth.uid
+        && bookingId == request.resource.data.ride + '_' + request.auth.uid;
+      allow delete: if signedIn()
+        && (resource.data.rider == request.auth.uid || isDriverOf(resource.data.ride));
+    }
+  }
+}

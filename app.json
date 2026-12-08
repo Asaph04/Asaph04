@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Momaride",
+    "slug": "momaride",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F4F6F3",
+    "primaryColor": "#0B3D33",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.momaride.app"
+    },
+    "android": {
+      "package": "com.momaride.app"
+    },
+    "locales": {
+      "fr": "./locales/fr.json",
+      "en": "./locales/en.json"
+    },
+    "plugins": [
+      "expo-status-bar"
+    ]
+  }
+}
